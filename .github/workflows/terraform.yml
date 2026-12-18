@@ -2,63 +2,74 @@ name: Terraform
 
 env:
   AWS_ACCOUNT_ID: 985486441319
+  AWS_REGION: eu-west-2
 
 on:
   push:
     branches:
-      - main
-    # paths:
-    #   - .github/workflows/terraform.yaml
-    #   - "**.tf"
+      - master
   pull_request:
     paths:
-      - .github/workflows/terraform.yaml
+      - .github/workflows/terraform.yml
       - "**.tf"
+      - "**.tfvars"
+      - "**.js"
+      - ".terraform-version"
+      - ".terraform.lock.hcl"
+
 permissions:
-  id-token: write # required for assumewebidentity AWS auth
-  contents: read # This is required for actions/checkout@v2
+  id-token: write # required for AssumeRoleWithWebIdentity
+  contents: read # required for actions/checkout
+
+# One run at a time per ref, so applies never overlap. Queued runs wait rather
+# than cancel a run that may be mid-apply.
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   terraform:
     name: Terraform
     runs-on: ubuntu-latest
-    # environment: production
 
     steps:
-    - name: Checkout
-      uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v7
 
-    - name: Configure AWS credentials
-      if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-      uses: aws-actions/configure-aws-credentials@v1
-      with:
-        aws-region: eu-west-2
-        role-session-name: githubactions
-        # TODO: check github environment variable names
-        role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/${{ env.github_repo_name }}-main
+      - name: Configure AWS credentials (master)
+        if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: githubactions
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/${{ github.event.repository.name }}-main
 
-    - name: Configure AWS credentials
-      if: github.event_name == 'pull_request'
-      uses: aws-actions/configure-aws-credentials@v1
-      with:
-        aws-region: eu-west-2
-        role-session-name: githubactions
-        role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/${{ env.github_repo_name }}-prs
+      - name: Configure AWS credentials (pull request)
+        if: github.event_name == 'pull_request'
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: githubactions
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/${{ github.event.repository.name }}-prs
 
-    - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v1
-      with:
-        terraform_version: 1.2.4
+      - name: Read Terraform version
+        id: tf
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
 
-    - name: Terraform Init
-      run: terraform init
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ steps.tf.outputs.version }}
 
-    - name: Terraform Format
-      run: terraform fmt -check
+      - name: Terraform Init
+        run: terraform init -input=false
 
-    - name: Terraform Plan
-      run: terraform plan -input=false -lock-timeout=180s
+      - name: Terraform Format
+        run: terraform fmt -check -recursive
 
-    - name: Terraform Apply
-      if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-      run: terraform apply -auto-approve -input=false -lock-timeout=180s
+      - name: Terraform Plan
+        run: terraform plan -input=false -lock-timeout=180s
+
+      - name: Terraform Apply
+        if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+        run: terraform apply -auto-approve -input=false -lock-timeout=180s

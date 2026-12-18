@@ -3,33 +3,57 @@ name: Linting
 on:
   push:
     branches:
-      - main
+      - master
   pull_request:
     paths:
       - .github/workflows/lint.yaml
       - "**.tf"
+      - "**.tftest.hcl"
+      - "**.js"
+      - ".terraform-version"
+      - ".terraform.lock.hcl"
       - ".tflint.hcl"
       - ".pre-commit-config.yaml"
+      - README.md
+
+permissions:
+  contents: read
 
 jobs:
   pre-commit:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
-    - uses: actions/setup-go@v2
-      with:
-        go-version: '1.17'
-        check-latest: true
-    - uses: hashicorp/setup-terraform@v1
-      with:
-        terraform_version: ~1.2.0
-    - uses: actions/cache@v2
-      name: Cache plugin dir
-      with:
-        path: ~/.tflint.d/plugins
-        key: tflint-${{ hashFiles('.tflint.hcl') }}
-    - uses: terraform-linters/setup-tflint@v1
-    - name: Init TFLint
-      run: tflint --init
-    - uses: actions/setup-python@v2
-    - uses: pre-commit/action@v2.0.3
+      - uses: actions/checkout@v7
+
+      - name: Read Terraform version
+        id: tf
+        run: echo "version=$(cat .terraform-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ steps.tf.outputs.version }}
+          terraform_wrapper: false
+
+      - uses: actions/cache@v6
+        name: Cache TFLint plugin dir
+        with:
+          path: ~/.tflint.d/plugins
+          key: tflint-${{ hashFiles('.tflint.hcl') }}
+
+      - uses: terraform-linters/setup-tflint@v6
+
+      - name: Init TFLint
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Terraform test
+        run: |
+          terraform init -backend=false -input=false
+          terraform test
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - uses: pre-commit/action@v3.0.1

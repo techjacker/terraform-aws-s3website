@@ -18,3 +18,10 @@ terraform.tfstate
 terraform.tfstate.backup
 
 # End of https://www.gitignore.io/api/terraform
+
+# Editor project files
+*.sublime-project
+*.sublime-workspace
+
+# Only the root configuration's lock file is committed
+modules/**/.terraform.lock.hcl

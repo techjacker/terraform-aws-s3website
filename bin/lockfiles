@@ -1,19 +1,11 @@
 #!/usr/bin/env bash
+# Record provider checksums for every platform the root configuration runs on.
+# Child modules don't need their own lock files.
+set -euo pipefail
 
-DIRS_UPDATE=("." "dnszone" "mx" "s3website")
+cd "$(dirname "$0")/.."
 
-run() {
-	for d in "${DIRS_UPDATE[@]}"; do
-		updateLockfile "$d"
-	done
-}
-
-updateLockfile() {
-  pushd "$1" || exit 1
-  terraform providers lock \
-    -platform=linux_amd64 \
-    -platform=darwin_amd64
-  popd || exit
-}
-
-run
+terraform providers lock \
+  -platform=linux_amd64 \
+  -platform=darwin_amd64 \
+  -platform=darwin_arm64
