@@ -1,6 +1,6 @@
 # Terraform S3 Website & Mail DNS
 
-A per-site template. Copy this repo for each site, set `terraform.tfvars` and `backend.tf`, and let GitHub Actions apply it.
+A per-site template. Copy this repo for each site, set `terraform.tfvars` and `backend.tf`, and apply it with Terraform.
 
 It creates:
 - a Route 53 hosted zone for the domain
@@ -35,8 +35,14 @@ Change the key to `<repo-name>/terraform.tfstate`, e.g.:
 ```
 State locking uses an S3 lock file (`use_lockfile = true`), so no DynamoDB table is needed.
 
-### 3. Push to the `master` branch to trigger `terraform apply`
-See `.github/workflows/terraform.yml`. Pull requests run a plan only.
+### 3. Run `terraform apply`
+With AWS credentials for the target account:
+```
+$ terraform init
+$ terraform plan
+$ terraform apply
+```
+CI only lints and tests (`.github/workflows/lint.yaml`) and needs no AWS credentials.
 
 ### 4. Set the name servers at your domain registrar
 Copy them from the output into Namecheap or similar:
