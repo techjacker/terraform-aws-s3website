@@ -1,63 +1,117 @@
-####################
-# bool vars
-####################
-variable enable_website {
+################################################################################
+# General
+################################################################################
+
+variable "domain" {
+  description = "The apex domain to manage, e.g. `example.com`. Must not start with `www.` or end with a dot."
+  type        = string
+
+  validation {
+    condition     = !startswith(lower(var.domain), "www.")
+    error_message = "The domain must be the apex domain, without a \"www.\" prefix."
+  }
+
+  validation {
+    condition     = !endswith(var.domain, ".")
+    error_message = "The domain must not end with a trailing dot."
+  }
+}
+
+variable "region" {
+  description = "AWS region for regional resources (the S3 bucket)."
+  type        = string
+  default     = "eu-west-2"
+}
+
+variable "tags" {
+  description = "Tags applied to every resource through the provider's default_tags."
+  type        = map(string)
+  default = {
+    managed_by = "terraform"
+  }
+}
+
+################################################################################
+# Website
+################################################################################
+
+variable "enable_website" {
+  description = "Create the website (S3, CloudFront, ACM). Enable only after the hosted zone's name servers are delegated at the registrar, otherwise the certificate cannot validate."
   type        = bool
   default     = false
-  description = "Enable the website (you need to have plugged in route53 zone nameservers into your domain registrar prior to enabling this)"
 }
 
-####################
-# S3Website module
-####################
-variable domain {
-  description = "The domain where to host the site. This must be the naked domain, e.g. `example.com`"
-}
-
-variable route53_zone_id {
-  description = "route53 hosted zone id"
-}
-
-variable cdn_min_ttl {
-  description = "Cloudfront minimum TTL Default = 0 seconds."
-  default     = 0
-}
-
-variable cdn_default_ttl {
-  description = "Cloudfront default TTL. Default = 86400 seconds (24 hours)."
-  default     = 86400
-}
-
-variable cdn_max_ttl {
-  description = "Cloudfront maximum TTL. Default = 31536000 seconds (365 days)."
-  default     = 31536000
-}
-
-variable enable_health_check {
+variable "price_class" {
+  description = "CloudFront price class: `PriceClass_100`, `PriceClass_200` or `PriceClass_All`."
   type        = string
-  default     = false
-  description = "If true, it creates a Route53 health check that monitors the www endpoint and an alarm that triggers whenever it's not reachable. Please note this comes at an extra monthly cost on your AWS account"
+  default     = "PriceClass_200"
+
+  validation {
+    condition     = contains(["PriceClass_100", "PriceClass_200", "PriceClass_All"], var.price_class)
+    error_message = "The price_class must be one of PriceClass_100, PriceClass_200 or PriceClass_All."
+  }
 }
 
-variable health_check_alarm_sns_topics {
+variable "cache_policy" {
+  description = "Name of the AWS managed CloudFront cache policy for the default cache behavior."
+  type        = string
+  default     = "Managed-CachingOptimized"
+}
+
+variable "enable_versioning" {
+  description = "Enable versioning on the website content bucket."
+  type        = bool
+  default     = false
+}
+
+variable "enable_health_check" {
+  description = "Create a Route 53 HTTPS health check on the apex and a CloudWatch alarm for it. Health checks are billed monthly."
+  type        = bool
+  default     = false
+}
+
+variable "health_check_alarm_sns_topics" {
+  description = "SNS topic ARNs (in us-east-1) notified when the health check alarm changes state."
   type        = list(string)
   default     = []
-  description = "A list of SNS topics to notify whenever the health check fails or comes back to normal"
 }
 
-variable enable_gzip {
-  type        = string
+################################################################################
+# Mail
+################################################################################
+
+variable "enable_mail" {
+  description = "Create the mail DNS records (MX, SPF/TXT, DKIM, DMARC)."
+  type        = bool
   default     = true
-  description = "Whether to make CloudFront automatically compress content for web requests that include `Accept-Encoding: gzip` in the request header"
 }
 
-####################
-# MX module
-####################
-variable mx {
-  type = list(string)
+variable "mx_records" {
+  description = "MX record values, e.g. `[\"10 aspmx1.migadu.com\", \"20 aspmx2.migadu.com\"]`. No MX record is created when empty."
+  type        = list(string)
+  default     = []
 }
 
-variable mx_spf {}
-variable mx_txt {}
-variable mx_dmarc {}
+variable "spf" {
+  description = "Full SPF value for the apex TXT record, e.g. `v=spf1 include:spf.migadu.com -all`."
+  type        = string
+  default     = null
+}
+
+variable "txt_records" {
+  description = "Extra apex TXT values, such as mail provider or `google-site-verification=...` tokens."
+  type        = list(string)
+  default     = []
+}
+
+variable "dkim_cnames" {
+  description = "DKIM CNAME records: record name (relative to the zone) to target."
+  type        = map(string)
+  default     = {}
+}
+
+variable "dmarc" {
+  description = "Value of the `_dmarc` TXT record, e.g. `v=DMARC1; p=quarantine;`. Not created when null."
+  type        = string
+  default     = null
+}
