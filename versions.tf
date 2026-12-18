@@ -1,6 +1,6 @@
 terraform {
   # 1.10 is the first release with S3 backend native locking (use_lockfile).
-  required_version = ">= 1.10"
+  required_version = "~> 1.17"
 
   required_providers {
     aws = {
